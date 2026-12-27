@@ -136,6 +136,9 @@ for (const job of jobs) {
       console.log(`  요청 ${result.requested} · 통과 ${result.accepted.length} · 탈락 ${result.rejected.length} (${reasonText})`);
       console.log(`  코퍼스 ${result.corpusBefore} -> ${result.corpusAfter}${args['dry-run'] ? ' (dry-run, 파일을 쓰지 않음)' : ''}`);
       for (const warning of result.warnings) console.log(`  경고: ${warning}`);
+      for (const { id, notes } of result.ggwNotes) {
+        for (const note of notes) console.log(`  GGW 메모 ${id}: ${note}`);
+      }
       for (const { entry, reasons } of result.rejected.slice(0, 5)) {
         console.log(`  탈락 ${entry?.stem?.split('\n')[0]?.slice(0, 40) ?? '(응답)'}: ${reasons.map((r) => `${r.gate} ${r.detail}`).join(' / ').slice(0, 160)}`);
       }
@@ -154,6 +157,7 @@ if (args.json) {
     rejected: r.rejected.map(({ entry, reasons }) => ({ id: entry?.id ?? null, stem: entry?.stem ?? null, reasons })),
     rejectionsByGate: summarizeRejections(r.rejected),
     warnings: r.warnings,
+    ggwNotes: r.ggwNotes,
     corpusBefore: r.corpusBefore,
     corpusAfter: r.corpusAfter,
     written: r.written,
