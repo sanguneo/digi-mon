@@ -35,7 +35,7 @@ const standardByCode = new Map(spine.standards.map((s) => [s.code, s]));
 function measureLevel(generator, standard, difficulty) {
   const keys = new Set();
   let drawn = 0;
-  let target = START_SAMPLES;
+  let target = Math.min(START_SAMPLES, MAX_SAMPLES);
   let saturated = false;
   while (drawn < MAX_SAMPLES) {
     const before = keys.size;
