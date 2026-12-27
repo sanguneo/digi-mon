@@ -157,6 +157,7 @@ export async function authorStandard({
   const accepted = [];
   const rejected = [];
   const warnings = [];
+  const ggwNotes = [];
   let requested = 0;
   let ggwMode = null;
   let error = null;
@@ -198,6 +199,8 @@ export async function authorStandard({
     if (ggw.warning && !warnings.includes(ggw.warning)) warnings.push(ggw.warning);
     if (ggw.mode) ggwMode = ggw.mode;
     for (const entry of passed) {
+      const notes = ggw.notes.get(entry.id);
+      if (notes?.length) ggwNotes.push({ id: entry.id, notes });
       const flags = ggw.flagged.get(entry.id);
       if (flags) {
         rejected.push({ entry, reasons: flags });
@@ -219,6 +222,7 @@ export async function authorStandard({
     accepted,
     rejected,
     warnings,
+    ggwNotes,
     ggwMode,
     corpusBefore: existing?.items.length ?? 0,
     corpusAfter: (existing?.items.length ?? 0) + (dryRun ? 0 : accepted.length),

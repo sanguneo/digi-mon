@@ -104,6 +104,29 @@ test('fake LLM batch: passing items reach the corpus and each failing gate is na
   }
 });
 
+test('GGW non-blocking notes stay attached to each candidate without changing gates or corpus', async () => {
+  const root = tmpRoot();
+  try {
+    const lowNote = '번역투: 네 개';
+    const lint = async (entries) => {
+      const result = await fakeLint(entries);
+      const fact = entries.find((e) => e.texts.includes(FACT.stem));
+      result.notes.set(fact.id, [lowNote]);
+      return result;
+    };
+    const result = await authorStandard({ standard: KOREAN, count: 10, client: fakeClient(KOREAN_BATCH), lint, root, maxRounds: 1 });
+    assert.deepEqual(result.accepted.map((e) => e.stem), [FACT.stem, OPINION.stem]);
+    assert.equal(summarizeRejections(result.rejected).ggw, 1);
+    assert.deepEqual(result.warnings, []);
+    assert.deepEqual(result.ggwNotes, [{ id: result.accepted[0].id, notes: [lowNote] }]);
+    const raw = readFileSync(result.written, 'utf8');
+    assert.ok(!raw.includes(lowNote));
+    assert.ok(!raw.includes('ggwNotes'));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('dry-run writes nothing and a broken response is reported, not thrown', async () => {
   const root = tmpRoot();
   try {
@@ -375,6 +398,33 @@ function runCli(args, env) {
   });
 }
 
+test('CLI reports GGW non-blocking notes in JSON and human-readable output', async () => {
+  const root = tmpRoot();
+  try {
+    const linter = path.join(root, 'local-linter.mjs');
+    const candidates = path.join(root, 'candidates.json');
+    writeFileSync(candidates, JSON.stringify({ standardCode: KOREAN.code, items: [FACT, OPINION] }));
+    // The real CLI and GGW adapter invoke an isolated deterministic test linter.
+    writeFileSync(linter, `console.log(JSON.stringify(process.argv.includes('--scan') ? { mode: 'post-edit' } : { hits: [${JSON.stringify({ family: 'translationese', family_label: '번역투', severity: 'low', match: '네 개', sentence: FACT.stem })}] }));`);
+    const env = { PATH: process.env.PATH, SYSTEMROOT: process.env.SYSTEMROOT, DIGIMON_GGW_LINTER: linter, DIGIMON_GGW_RUNTIME: process.execPath };
+    const args = ['--subject', 'korean', '--candidates', candidates, '--corpus-root', root, '--dry-run'];
+    const json = await runCli([...args, '--json'], env);
+    assert.equal(json.code, 0, json.stderr);
+    const [summary] = JSON.parse(json.stdout);
+    assert.equal(summary.accepted.length, 2);
+    assert.deepEqual(summary.warnings, []);
+    const note = `번역투: '네 개' (${FACT.stem})`;
+    assert.deepEqual(summary.ggwNotes, [{ id: summary.accepted[0], notes: [note] }]);
+    const plain = await runCli(args, env);
+    assert.equal(plain.code, 0, plain.stderr);
+    assert.ok(plain.stdout.includes(summary.accepted[0]));
+    assert.ok(plain.stdout.includes(note));
+    assert.deepEqual(loadAuthoredCorpus(root), []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('CLI refuses to run without LLM settings and runs end to end against a fake endpoint', async () => {
   const bareEnv = { PATH: process.env.PATH, SYSTEMROOT: process.env.SYSTEMROOT };
   const missing = await runCli(['--subject', 'korean', '--grade', 'g34', '--standard', '4국02-04'], bareEnv);
@@ -408,6 +458,7 @@ test('CLI refuses to run without LLM settings and runs end to end against a fake
     assert.equal(summary.accepted.length, 2);
     assert.equal(summary.corpusAfter, 2);
     assert.match(summary.warnings[0], /GGW 린터가 없어/);
+    assert.deepEqual(summary.ggwNotes, []);
     assert.ok(!run.stdout.includes('sk-test'));
     assert.equal(loadAuthoredCorpus(root)[0].items.length, 2);
   } finally {
